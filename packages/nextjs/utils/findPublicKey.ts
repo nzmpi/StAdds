@@ -55,6 +55,15 @@ const fetchResult = async (url: string, init?: RequestInit) => {
   return result;
 };
 
+const fetchEtherscan = async (query: URLSearchParams) => {
+  const url = `https://api.etherscan.io/v2/api?${query}`;
+  const result = await fetchResult(url);
+  if (typeof result !== "string" || !/rate limit/i.test(result)) return result;
+  // the free plan allows 3 calls per second, and one search can make more
+  await new Promise(resolve => setTimeout(resolve, 1_100));
+  return fetchResult(url);
+};
+
 const findOnNetwork = async (address: string, { infura, chainId }: (typeof LOOKUP_NETWORKS)[number]) => {
   const query = new URLSearchParams({
     chainid: String(chainId),
@@ -67,7 +76,7 @@ const findOnNetwork = async (address: string, { infura, chainId }: (typeof LOOKU
     sort: "desc",
     apikey: process.env.NEXT_PUBLIC_ETHERSCAN_API_KEY ?? "",
   });
-  const list = await fetchResult(`https://api.etherscan.io/v2/api?${query}`);
+  const list = await fetchEtherscan(query);
   // on errors Etherscan returns a text
   if (!Array.isArray(list)) throw new Error(list);
 

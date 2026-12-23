@@ -54,6 +54,7 @@ for (const [name, fields] of Object.entries(TRANSACTIONS)) {
 type Sent = Awaited<ReturnType<typeof send>>;
 // chain id => transactions or an error text
 let etherscan: Record<string, Sent[] | string> = {};
+let refusals = 0;
 let infuraStatus = 200;
 let infuraCalls = 0;
 
@@ -61,6 +62,7 @@ globalThis.fetch = (async (url: string, init: RequestInit) => {
   assert.ok(init.signal, "every request needs a time limit");
   const { host, searchParams } = new URL(url);
   if (host === "api.etherscan.io") {
+    if (refusals-- > 0) return new Response(JSON.stringify({ result: "Max calls per sec rate limit reached (3/sec)" }));
     return new Response(JSON.stringify({ result: etherscan[searchParams.get("chainid")!] ?? [] }));
   }
   ++infuraCalls;
@@ -72,13 +74,14 @@ globalThis.fetch = (async (url: string, init: RequestInit) => {
 
 beforeEach(() => {
   etherscan = {};
+  refusals = 0;
   infuraStatus = 200;
   infuraCalls = 0;
 });
 
 test("skips incoming transactions and networks that fail", async () => {
   etherscan = {
-    1: "Max rate limit reached",
+    1: "Invalid API Key",
     137: [await send(other, LEGACY), await send(wallet, LEGACY)],
   };
   assert.deepEqual(await findPublicKey(address), { address, publicKey, network: "Polygon", unchecked: ["Mainnet"] });
@@ -88,8 +91,14 @@ test("skips incoming transactions and networks that fail", async () => {
 test("tells apart not found and not checked", async () => {
   assert.deepEqual(await findPublicKey(address), { address, unchecked: [] });
 
-  for (const { chainId } of LOOKUP_NETWORKS) etherscan[chainId] = "Max rate limit reached";
+  for (const { chainId } of LOOKUP_NETWORKS) etherscan[chainId] = "Invalid API Key";
   assert.deepEqual(await findPublicKey(address), { address, unchecked: LOOKUP_NETWORKS.map(({ label }) => label) });
+});
+
+test("asks Etherscan again after its rate limit", async () => {
+  etherscan = { 1: [await send(wallet, LEGACY)] };
+  refusals = 1;
+  assert.deepEqual(await findPublicKey(address), { address, publicKey, network: "Mainnet", unchecked: [] });
 });
 
 test("does not retry a busy node", async () => {

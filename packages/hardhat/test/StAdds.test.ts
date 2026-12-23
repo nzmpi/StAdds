@@ -42,6 +42,19 @@ describe("Stealth keys", () => {
     }
   });
 
+  it("reads shared secrets that the old site cut short", () => {
+    // it dropped the zero bytes at the start of each coordinate
+    const cut = (coordinate: string) => coordinate.replace(/^(00)+/, "");
+    const wasCut = { x: false, y: false };
+    for (let i = 0; !wasCut.x || !wasCut.y; ++i) {
+      const { sharedSecret } = getStealthAddress(wallet.publicKey, `cut${i}`);
+      const [x, y] = [sharedSecret.slice(2, 66), sharedSecret.slice(66)];
+      if (x.startsWith("00")) wasCut.x = true;
+      if (y.startsWith("00")) wasCut.y = true;
+      expect(parseSharedSecret("0x" + cut(x) + cut(y))).to.equal(sharedSecret);
+    }
+  });
+
   it("rejects wrong input instead of throwing", () => {
     expect(parsePrivateKey("g".repeat(64))).to.equal("");
     expect(parsePrivateKey("0".repeat(64))).to.equal("");
@@ -49,6 +62,8 @@ describe("Stealth keys", () => {
     expect(parsePublicKey("0x04" + "z".repeat(128))).to.equal("");
     expect(parsePublicKey(wallet.publicKey.slice(4))).to.equal(wallet.publicKey);
     expect(parseSharedSecret("11".repeat(64))).to.equal(""); // not on the curve
+    expect(parseSharedSecret("11".repeat(63))).to.equal("");
+    expect(parseSharedSecret("z".repeat(126))).to.equal("");
     expect(parseSharedSecret("0x" + wallet.publicKey.slice(4))).to.equal("0x" + wallet.publicKey.slice(4));
   });
 });
