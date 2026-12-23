@@ -17,21 +17,21 @@ export const usePublicKey = (address: string) => {
     args: [isValid ? address : undefined],
   });
   const [lastResult, setLastResult] = useState<LookupResult>();
-  const [slowAddress, setSlowAddress] = useState<string>();
+  const [searchAddress, setSearchAddress] = useState<string>();
 
   const hasContractAnswered = data !== undefined || isError;
   const isInContract = isValid && data !== undefined && data.x !== ZeroHash;
   const result = resultFor(address, lastResult);
   const isLoading = isValid && !isInContract && !result;
 
-  // stays true when a slow contract answers later, so a running search does not start again
-  const canSearch = hasContractAnswered || slowAddress === address;
+  // stays true while the contract is read again on every block, so a running search does not start again
+  const canSearch = searchAddress === address;
 
   useEffect(() => {
     if (!isLoading || canSearch) return;
-    const timer = setTimeout(() => setSlowAddress(address), CONTRACT_WAIT_MS);
+    const timer = setTimeout(() => setSearchAddress(address), hasContractAnswered ? 0 : CONTRACT_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [address, isLoading, canSearch]);
+  }, [address, isLoading, canSearch, hasContractAnswered]);
 
   useEffect(() => {
     if (!isLoading || !canSearch) return;
