@@ -9,8 +9,6 @@ import {
 } from "@rainbow-me/rainbowkit/wallets";
 import { configureChains } from "wagmi";
 import * as chains from "wagmi/chains";
-import { jsonRpcProvider } from "wagmi/providers/jsonRpc";
-import { publicProvider } from "wagmi/providers/public";
 import scaffoldConfig from "~~/scaffold.config";
 import { burnerWalletConfig } from "~~/services/web3/wagmi-burner/burnerWalletConfig";
 import { NETWORKS, getNodeUrls } from "~~/utils/networks";
@@ -19,8 +17,16 @@ import { getTargetNetwork } from "~~/utils/scaffold-eth";
 const configuredNetwork = getTargetNetwork();
 const { onlyLocalBurnerWallet } = scaffoldConfig;
 
+const networkOf = ({ id }: chains.Chain) => NETWORKS.find(({ chainId }) => chainId === id);
+
+const withNodes = (chain: chains.Chain, http?: string[]): chains.Chain =>
+  http ? { ...chain, rpcUrls: { ...chain.rpcUrls, default: { http }, public: { http } } } : chain;
+
 // We always want to have mainnet enabled (ENS resolution, ETH price, etc). But only once.
-const enabledChains = configuredNetwork.id === 1 ? [configuredNetwork] : [configuredNetwork, chains.mainnet];
+// Wallet apps receive the node addresses of these chains, so the visitor's Alchemy key must never be in them.
+const enabledChains = (configuredNetwork.id === 1 ? [configuredNetwork] : [configuredNetwork, chains.mainnet]).map(
+  chain => withNodes(chain, networkOf(chain)?.nodes),
+);
 
 /**
  * Chains for the app
@@ -28,18 +34,11 @@ const enabledChains = configuredNetwork.id === 1 ? [configuredNetwork] : [config
 export const appChains = configureChains(
   enabledChains,
   [
-    // a chain has up to 3 nodes: Alchemy with the key of the visitor and 2 free ones
-    ...[0, 1, 2].map(index =>
-      jsonRpcProvider({
-        rpc: ({ id }) => {
-          const network = NETWORKS.find(({ chainId }) => chainId === id);
-          const http = network && getNodeUrls(network)[index];
-          return http ? { http } : null;
-        },
-      }),
-    ),
-    // for the local chain
-    publicProvider(),
+    // only the site's own reads use the visitor's key; the local chain is not in NETWORKS
+    chain => {
+      const network = networkOf(chain);
+      return { chain, rpcUrls: network ? { http: getNodeUrls(network) } : chain.rpcUrls.public };
+    },
   ],
   {
     // We might not need this checkout https://github.com/scaffold-eth/scaffold-eth-2/pull/45#discussion_r1024496359, will test and remove this before merging
@@ -53,6 +52,10 @@ export const appChains = configureChains(
   },
 );
 
+// the burner wallet is a part of this site and sends its transactions to the node itself
+const burnerNetwork = networkOf(configuredNetwork);
+const burnerChain = withNodes(configuredNetwork, burnerNetwork && getNodeUrls(burnerNetwork));
+
 const walletsOptions = { chains: appChains.chains, projectId: scaffoldConfig.walletConnectProjectId };
 const wallets = [
   metaMaskWallet({ ...walletsOptions, shimDisconnect: true }),
@@ -62,7 +65,7 @@ const wallets = [
   coinbaseWallet({ ...walletsOptions, appName: "scaffold-eth-2" }),
   rainbowWallet(walletsOptions),
   ...(configuredNetwork.id === chains.hardhat.id || !onlyLocalBurnerWallet
-    ? [burnerWalletConfig({ chains: [appChains.chains[0]] })]
+    ? [burnerWalletConfig({ chains: [burnerChain] })]
     : []),
 ];
 

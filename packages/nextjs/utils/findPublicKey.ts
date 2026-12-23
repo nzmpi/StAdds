@@ -45,7 +45,8 @@ const NETWORK_TIMEOUT_MS = 20_000;
 // the last transaction can be of a type that ethers doesn't know, an older one can still work
 const MAX_TRANSACTIONS = 3;
 
-const fetchResult = async (url: string, init?: RequestInit) => {
+const fetchResult = async (url: string, cancelled?: AbortSignal, init?: RequestInit) => {
+  cancelled?.throwIfAborted();
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`);
   const { result, error } = await response.json();
@@ -55,7 +56,7 @@ const fetchResult = async (url: string, init?: RequestInit) => {
 
 type Network = (typeof NETWORKS)[number];
 
-const createNode = (network: Network) => {
+const createNode = (network: Network, cancelled?: AbortSignal) => {
   const deadline = Date.now() + NETWORK_TIMEOUT_MS;
   const urls = getNodeUrls(network);
   let current = 0;
@@ -64,7 +65,7 @@ const createNode = (network: Network) => {
     let lastError;
     for (let attempt = 0; attempt < urls.length; ++attempt) {
       try {
-        return await fetchResult(urls[current], {
+        return await fetchResult(urls[current], cancelled, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -121,7 +122,13 @@ const searchBlocks = async (address: string, node: Node, firstBlock = 0) => {
 };
 
 /** The same with Etherscan, it needs fewer requests */
-const searchEtherscan = async (address: string, node: Node, chainId: number, apikey: string) => {
+const searchEtherscan = async (
+  address: string,
+  node: Node,
+  chainId: number,
+  apikey: string,
+  cancelled?: AbortSignal,
+) => {
   const query = new URLSearchParams({
     chainid: String(chainId),
     module: "account",
@@ -133,11 +140,11 @@ const searchEtherscan = async (address: string, node: Node, chainId: number, api
     apikey,
   });
   const url = `https://api.etherscan.io/v2/api?${query}`;
-  let list = await fetchResult(url);
+  let list = await fetchResult(url, cancelled);
   if (typeof list === "string" && /rate limit/i.test(list)) {
     // the free plan allows 3 calls per second, and one search can make more
     await new Promise(resolve => setTimeout(resolve, 1_100));
-    list = await fetchResult(url);
+    list = await fetchResult(url, cancelled);
   }
   // on errors Etherscan returns a text
   if (!Array.isArray(list)) throw new Error(list);
@@ -150,18 +157,24 @@ const searchEtherscan = async (address: string, node: Node, chainId: number, api
   }
 };
 
-const findOnNetwork = async (address: string, network: Network) => {
+const findOnNetwork = async (address: string, network: Network, cancelled?: AbortSignal) => {
   const { etherscan } = loadApiKeys();
   if (etherscan) {
     try {
-      const publicKey = await searchEtherscan(address, createNode(network), network.chainId, etherscan);
+      const publicKey = await searchEtherscan(
+        address,
+        createNode(network, cancelled),
+        network.chainId,
+        etherscan,
+        cancelled,
+      );
       if (publicKey) return publicKey;
     } catch (error) {
       // for example, some networks need a paid plan
       console.error(`Etherscan failed on ${network.label}:`, error);
     }
   }
-  return searchBlocks(address, createNode(network), network.firstBlock);
+  return searchBlocks(address, createNode(network, cancelled), network.firstBlock);
 };
 
 export type LookupResult = {
@@ -172,14 +185,15 @@ export type LookupResult = {
   unchecked: string[];
 };
 
-/** Finds the public key of an address from a transaction it has sent */
-export const findPublicKey = async (address: string): Promise<LookupResult> => {
+/** Finds the public key of an address from a transaction it has sent. No new requests start once it is cancelled. */
+export const findPublicKey = async (address: string, cancelled?: AbortSignal): Promise<LookupResult> => {
   const unchecked: string[] = [];
   for (const network of NETWORKS) {
     try {
-      const publicKey = await findOnNetwork(address, network);
+      const publicKey = await findOnNetwork(address, network, cancelled);
       if (publicKey) return { address, publicKey, network: network.label, unchecked };
     } catch (error) {
+      if (cancelled?.aborted) break;
       console.error(`Public key lookup failed on ${network.label}:`, error);
       unchecked.push(network.label);
     }
