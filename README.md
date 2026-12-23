@@ -48,7 +48,14 @@ To deploy to a live network, put `ALCHEMY_API_KEY` in `packages/foundry/.env` an
 yarn deploy polygon --account deployer
 ```
 
-`yarn deploy` also updates the contract address and ABI in the frontend. In the new version of the contract `removeSharedSecret` also needs the x coordinate of the shared secret, so add `arr.x` to its call in `packages/nextjs/pages/your_stadds.tsx` after the first deployment (`yarn next:check-types` shows the place). To verify the contract, put `ETHERSCAN_API_KEY` in the same file and run `yarn verify <address> StAdds --chain polygon`.
+`yarn deploy` also updates the contract address and ABI in the frontend. To verify the contract, put `ETHERSCAN_API_KEY` in the same file and run `yarn verify <address> StAdds --chain polygon`.
+
+### Replacing the first contract
+
+The contract on Polygon is older than the code here. The first time you replace it:
+
+1. In `packages/nextjs/pages/your_stadds.tsx` change `args: [undefined]` of `removeSharedSecret` to `args: [undefined, undefined]`, and add `arr.x` after the index in the call of the trash button. Both places have a comment, and `yarn next:check-types` fails until they are changed.
+2. The new contract starts empty. Users have to add their public keys again. Shared secrets saved before stay in the [old contract](https://polygonscan.com/address/0x9F3A3E1db87524D75f2A4b6d26c42b39043d4aB5#readContract), and the site links to it after the change.
 
 ## Acknowledgment 
 
