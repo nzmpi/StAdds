@@ -20,7 +20,35 @@ In the `Your StAdds` tab:
 
  - You can add your public key.
  - You can check all of your shared secrets (if you have any saved to the contract).
- - You can retrieve the stealth private key using a shared secret and your private key (you can either turn off your Internet or use [this](https://github.com/nzmpi/StAdds/blob/main/packages/hardhat/helper.js#L32) function to get the stealth private key).
+ - You can retrieve the stealth private key using a shared secret and your private key (you can either turn off your Internet or use [this](https://github.com/nzmpi/StAdds/blob/main/packages/nextjs/scripts/keys.ts) function to get the stealth private key).
+
+## Development
+
+You need [Node.js](https://nodejs.org) 22 and [Foundry](https://getfoundry.sh).
+
+```bash
+git submodule update --init
+yarn install
+yarn foundry:test && yarn next:test
+```
+
+The dApp finds public keys with `NEXT_PUBLIC_ETHERSCAN_API_KEY` (Etherscan V2) and `NEXT_PUBLIC_INFURA_API_KEY`, and reads the contract with `NEXT_PUBLIC_ALCHEMY_API_KEY`. Put them in `packages/nextjs/.env.local`.
+
+To run the dApp locally, set `targetNetwork` to `chains.hardhat` in `packages/nextjs/scaffold.config.ts` (anvil uses the same chain id) and run each of these in its own terminal:
+
+```bash
+yarn chain
+yarn deploy localhost
+yarn start
+```
+
+To deploy to a live network, put `ALCHEMY_API_KEY` in `packages/foundry/.env` and save your deployer wallet in an encrypted keystore. Use `yarn generate` for a new wallet or `cast wallet import deployer --interactive` for an existing one. Then run:
+
+```bash
+yarn deploy polygon --account deployer
+```
+
+`yarn deploy` also updates the contract address and ABI in the frontend. To verify the contract, put `ETHERSCAN_API_KEY` in the same file and run `yarn verify <address> StAdds --chain polygon`.
 
 ## Acknowledgment 
 

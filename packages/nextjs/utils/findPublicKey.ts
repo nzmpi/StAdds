@@ -1,5 +1,5 @@
-import { InfuraProvider, SigningKey, Transaction, TransactionResponse, keccak256 } from "ethers";
 import { publicKeyToAddress } from "./stealth";
+import { InfuraProvider, SigningKey, Transaction, TransactionResponse, keccak256 } from "ethers";
 
 // `name` is the network name in ethers
 export const LOOKUP_NETWORKS = [
