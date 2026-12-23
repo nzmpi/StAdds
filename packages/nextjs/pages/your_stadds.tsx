@@ -9,7 +9,7 @@ import {
   loadBurnerSK
 } from "~~/hooks/scaffold-eth";
 import { usePublicKey } from "~~/hooks/usePublicKey";
-import { LOOKUP_NETWORKS } from "~~/utils/findPublicKey";
+import { PublicKeyNotFound } from "~~/components/PublicKeyNotFound";
 import {
   getStealthPrivateKey,
   parsePrivateKey,
@@ -28,8 +28,6 @@ import {
 } from "@heroicons/react/24/outline";
 import { CopyToClipboard } from "react-copy-to-clipboard";
 import { Spinner } from "~~/components/Spinner";
-import * as dotenv from "dotenv";
-dotenv.config();
 
 const Your_StAdds: NextPage = () => {
   const [userAddress, setUserAddress] = useState("");
@@ -50,6 +48,8 @@ const Your_StAdds: NextPage = () => {
     network: networkSource,
     isInContract,
     isLoading: gettingPublicKey,
+    unchecked,
+    retry,
   } = usePublicKey(userAddress);
 
   const userPublicKey = parsePublicKey(userPublicKeyInput);
@@ -342,16 +342,7 @@ const Your_StAdds: NextPage = () => {
         (
         <div>
         <div className="form-control mb-3">
-        <label className="label">
-          <span className="label-text font-bold">
-            We don&apos;t have your Public Key and could not find it in transactions on these chains:
-          </span>
-        </label>
-        {LOOKUP_NETWORKS.map(({ name, label }) => (
-          <div key={name} className="flex justify-center">
-            {label}
-          </div>
-        ))}
+        <PublicKeyNotFound owner="your" unchecked={unchecked} retry={retry}/>
         <label className="label mt-5">
           <span className="label-text font-bold">
             But you can add it yourself:
@@ -604,6 +595,7 @@ const Your_StAdds: NextPage = () => {
           <button
             type="button"
             aria-label={`Remove Shared Secret ${SharedSecrets.length-index}`}
+            // after a new deployment the contract also needs arr.x here
             onClick={async () => {await removeSharedSecret({ args: [BigInt(SharedSecrets.length-index-1)] });}}
           >
             <TrashIcon className="h-4"/>

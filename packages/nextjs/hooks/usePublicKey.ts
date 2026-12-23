@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ZeroHash, isAddress } from "ethers";
 import { useScaffoldContractRead } from "~~/hooks/scaffold-eth";
-import { findPublicKey } from "~~/utils/findPublicKey";
+import { LookupResult, findPublicKey, resultFor } from "~~/utils/findPublicKey";
 
 /**
  * Gets the public key of an address from the contract or, if it's not there, from its transactions
@@ -13,7 +13,8 @@ export const usePublicKey = (address: string) => {
     functionName: "getPublicKey",
     args: [isValid ? address : undefined],
   });
-  const [found, setFound] = useState<{ address: string; publicKey?: string; network?: string }>();
+  const [lastResult, setLastResult] = useState<LookupResult>();
+  const [attempt, setAttempt] = useState(0);
 
   const isInContract = isValid && data !== undefined && data.x !== ZeroHash;
   const needsLookup = isValid && !isInContract;
@@ -21,23 +22,23 @@ export const usePublicKey = (address: string) => {
   useEffect(() => {
     if (!needsLookup) return;
     let cancelled = false;
+    setLastResult(undefined);
     findPublicKey(address).then(result => {
-      if (!cancelled) setFound({ address, ...result });
+      if (!cancelled) setLastResult(result);
     });
     return () => {
       cancelled = true;
     };
-  }, [address, needsLookup]);
+  }, [address, needsLookup, attempt]);
 
-  if (isInContract) {
-    return { publicKey: "0x04" + data.x.slice(2) + data.y.slice(2), isInContract, isLoading: false };
-  }
-  // a result of the previous address must never be shown for the current one
-  const current = found?.address === address ? found : undefined;
+  const result = resultFor(address, lastResult);
   return {
-    publicKey: current?.publicKey ?? "",
-    network: current?.network,
+    publicKey: isInContract ? "0x04" + data.x.slice(2) + data.y.slice(2) : result?.publicKey ?? "",
+    network: result?.network,
     isInContract,
-    isLoading: needsLookup && !current,
+    isLoading: needsLookup && !result,
+    // places that did not answer
+    unchecked: [...(data === undefined ? ["the contract"] : []), ...(result?.unchecked ?? [])],
+    retry: () => setAttempt(attempt + 1),
   };
 };

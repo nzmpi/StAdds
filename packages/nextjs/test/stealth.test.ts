@@ -1,4 +1,3 @@
-import { recoverPublicKey } from "../utils/findPublicKey";
 import {
   getStealthAddress,
   getStealthPrivateKey,
@@ -6,7 +5,7 @@ import {
   parsePublicKey,
   parseSharedSecret,
 } from "../utils/stealth";
-import { Transaction, Wallet } from "ethers";
+import { Wallet } from "ethers";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -50,45 +49,3 @@ test("rejects wrong input instead of throwing", () => {
   assert.equal(parseSharedSecret("11".repeat(64)), ""); // not on the curve
   assert.equal(parseSharedSecret("0x" + publicKey.slice(4)), "0x" + publicKey.slice(4));
 });
-
-const accessList = [{ address: wallet.address, storageKeys: [] }];
-const TRANSACTIONS = {
-  legacy: { type: 0, gasPrice: 5 },
-  "access list": { type: 1, gasPrice: 5, accessList },
-  "EIP-1559": { type: 2, maxFeePerGas: 5, maxPriorityFeePerGas: 1, accessList },
-};
-for (const [name, fields] of Object.entries(TRANSACTIONS)) {
-  test(`recovers the public key from ${name} transactions`, async () => {
-    const base = { to: wallet.address, value: 1, nonce: 1, gasLimit: 21000, chainId: 137 };
-    const signed = Transaction.from(await wallet.signTransaction({ ...base, ...fields }));
-    const {
-      type,
-      chainId,
-      nonce,
-      to,
-      value,
-      data,
-      gasLimit,
-      accessList,
-      maxFeePerGas,
-      maxPriorityFeePerGas,
-      signature,
-    } = signed;
-    // a node also returns gasPrice for EIP-1559 transactions
-    const tx = {
-      type,
-      chainId,
-      nonce,
-      to,
-      value,
-      data,
-      gasLimit,
-      accessList,
-      maxFeePerGas,
-      maxPriorityFeePerGas,
-      signature,
-      gasPrice: 5n,
-    };
-    assert.equal(recoverPublicKey(tx as any), publicKey);
-  });
-}

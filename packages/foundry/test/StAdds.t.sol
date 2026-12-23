@@ -66,13 +66,16 @@ contract StAddsTest is Test {
         assertPage(3, 2, "");
 
         vm.startPrank(receiver);
-        stAdds.removeSharedSecret(0);
+        stAdds.removeSharedSecret(0, bytes32(uint256(1)));
         assertPage(0, 10, "32");
-        stAdds.removeSharedSecret(1);
+        // the last one has moved, its old index must not remove anything else
+        vm.expectRevert(IStAdds.WrongIndex.selector);
+        stAdds.removeSharedSecret(1, bytes32(uint256(3)));
+        stAdds.removeSharedSecret(1, bytes32(uint256(2)));
         assertPage(0, type(uint256).max, "3");
         assertEq(stAdds.getSharedSecrets(receiver).length, 1);
         vm.expectRevert(IStAdds.WrongIndex.selector);
-        stAdds.removeSharedSecret(1);
+        stAdds.removeSharedSecret(1, bytes32(uint256(2)));
     }
 
     function assertPage(uint256 offset, uint256 limit, string memory expected) internal view {
