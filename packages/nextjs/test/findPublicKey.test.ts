@@ -137,13 +137,13 @@ test("uses the keys of the visitor and sends them only to their service", async 
   etherscanAnswers = ["Max calls per sec rate limit reached (3/sec)", [sent]];
   assert.equal((await findPublicKey(address)).publicKey, publicKey);
   assert.deepEqual(
-    urls.map(url => new URL(url).host),
-    ["api.etherscan.io", "api.etherscan.io", "eth-mainnet.g.alchemy.com"],
+    urls.map(url => [new URL(url).host, ...(url.match(/alchemy-key|etherscan-key/g) ?? [])]),
+    [
+      ["api.etherscan.io", "etherscan-key"],
+      ["api.etherscan.io", "etherscan-key"],
+      ["eth-mainnet.g.alchemy.com", "alchemy-key"],
+    ],
   );
-  for (const url of urls) {
-    assert.equal(url.includes("alchemy-key"), url.includes("alchemy.com"));
-    assert.equal(url.includes("etherscan-key"), url.includes("etherscan.io"));
-  }
 });
 
 test("falls back to the free nodes if the keys of the visitor do not work", async () => {
