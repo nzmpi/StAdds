@@ -32,7 +32,7 @@ yarn install
 yarn foundry:test && yarn next:test
 ```
 
-The dApp finds public keys with `NEXT_PUBLIC_ETHERSCAN_API_KEY` (Etherscan V2) and `NEXT_PUBLIC_INFURA_API_KEY`, and reads the contract with `NEXT_PUBLIC_ALCHEMY_API_KEY`. Put them in `packages/nextjs/.env.local`.
+The dApp needs no API keys. It finds public keys and reads the contract with the free nodes listed in `packages/nextjs/utils/networks.ts`. Visitors can add their own Alchemy and Etherscan keys with the key button at the top of the page. These keys are saved only in their browser.
 
 To run the dApp locally, set `targetNetwork` to `chains.hardhat` in `packages/nextjs/scaffold.config.ts` (anvil uses the same chain id) and run each of these in its own terminal:
 
