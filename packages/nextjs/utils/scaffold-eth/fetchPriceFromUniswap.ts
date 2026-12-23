@@ -1,13 +1,13 @@
 import { CurrencyAmount, Token } from "@uniswap/sdk-core";
 import { Pair, Route } from "@uniswap/v2-sdk";
-import { createPublicClient, http, parseAbi } from "viem";
+import { createPublicClient, fallback, http, parseAbi } from "viem";
 import { mainnet } from "wagmi";
-import scaffoldConfig from "~~/scaffold.config";
+import { NETWORKS, getNodeUrls } from "~~/utils/networks";
 import { getTargetNetwork } from "~~/utils/scaffold-eth";
 
 const publicClient = createPublicClient({
   chain: mainnet,
-  transport: http(`${mainnet.rpcUrls.alchemy.http[0]}/${scaffoldConfig.alchemyApiKey}`),
+  transport: fallback(getNodeUrls(NETWORKS[0]).map(url => http(url))),
 });
 
 const ABI = parseAbi([

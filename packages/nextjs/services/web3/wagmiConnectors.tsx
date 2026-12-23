@@ -9,10 +9,11 @@ import {
 } from "@rainbow-me/rainbowkit/wallets";
 import { configureChains } from "wagmi";
 import * as chains from "wagmi/chains";
-import { alchemyProvider } from "wagmi/providers/alchemy";
+import { jsonRpcProvider } from "wagmi/providers/jsonRpc";
 import { publicProvider } from "wagmi/providers/public";
 import scaffoldConfig from "~~/scaffold.config";
 import { burnerWalletConfig } from "~~/services/web3/wagmi-burner/burnerWalletConfig";
+import { NETWORKS, getNodeUrls } from "~~/utils/networks";
 import { getTargetNetwork } from "~~/utils/scaffold-eth";
 
 const configuredNetwork = getTargetNetwork();
@@ -27,9 +28,17 @@ const enabledChains = configuredNetwork.id === 1 ? [configuredNetwork] : [config
 export const appChains = configureChains(
   enabledChains,
   [
-    alchemyProvider({
-      apiKey: scaffoldConfig.alchemyApiKey,
-    }),
+    // a chain has up to 3 nodes: Alchemy with the key of the visitor and 2 free ones
+    ...[0, 1, 2].map(index =>
+      jsonRpcProvider({
+        rpc: ({ id }) => {
+          const network = NETWORKS.find(({ chainId }) => chainId === id);
+          const http = network && getNodeUrls(network)[index];
+          return http ? { http } : null;
+        },
+      }),
+    ),
+    // for the local chain
     publicProvider(),
   ],
   {
