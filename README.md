@@ -48,7 +48,7 @@ To deploy to a live network, put `ALCHEMY_API_KEY` in `packages/foundry/.env` an
 yarn deploy polygon --account deployer
 ```
 
-`yarn deploy` also updates the contract address and ABI in the frontend. To verify the contract, put `ETHERSCAN_API_KEY` in the same file and run `yarn verify <address> StAdds --chain polygon`.
+`yarn deploy` also updates the contract address and ABI in the frontend. In the new version of the contract `removeSharedSecret` also needs the x coordinate of the shared secret, so add `arr.x` to its call in `packages/nextjs/pages/your_stadds.tsx` after the first deployment (`yarn next:check-types` shows the place). To verify the contract, put `ETHERSCAN_API_KEY` in the same file and run `yarn verify <address> StAdds --chain polygon`.
 
 ## Acknowledgment 
 

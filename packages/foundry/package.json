@@ -5,7 +5,7 @@
     "chain": "anvil",
     "compile": "forge build",
     "deploy": "forge script script/Deploy.s.sol --broadcast --rpc-url \"$@\" && node script/generateTsAbis.js",
-    "generate": "mkdir -p \"$HOME/.foundry/keystores\" && cast wallet new \"$HOME/.foundry/keystores\" deployer",
+    "generate": "mkdir -p \"$HOME/.foundry/keystores\" && (test ! -e \"$HOME/.foundry/keystores/deployer\" || (echo \"The deployer wallet already exists\" && false)) && cast wallet new \"$HOME/.foundry/keystores\" deployer",
     "lint": "forge fmt --check",
     "test": "forge test",
     "verify": "forge verify-contract --watch"

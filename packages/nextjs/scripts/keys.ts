@@ -1,25 +1,33 @@
 /**
  * Gets your public key and your stealth private key without the website.
- * Fill in the values, run `yarn keys` (it works offline) and remove your private key after that.
+ * Run it with `yarn keys`, it works offline and saves nothing.
  * More info: https://vitalik.ca/general/2023/01/20/stealth.html
  */
 import { getStealthPrivateKey, parsePrivateKey, parseSharedSecret } from "../utils/stealth";
 import { SigningKey, computeAddress } from "ethers";
+import { createInterface } from "node:readline/promises";
 
-const PRIVATE_KEY = "0x...";
-// leave it as it is if you only need your public key
-const SHARED_SECRET = "0x...";
+const main = async () => {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const privateKey = parsePrivateKey(await terminal.question("Your private key: "));
+    if (!privateKey) throw new Error("This is not a private key");
+    console.log("Address =", computeAddress(privateKey));
+    console.log("Public Key =", SigningKey.computePublicKey(privateKey, false));
 
-const privateKey = parsePrivateKey(PRIVATE_KEY);
-if (!privateKey) throw new Error("PRIVATE_KEY is not a private key");
-const publicKey = SigningKey.computePublicKey(privateKey, false);
-console.log("Address =", computeAddress(privateKey));
-console.log("Public Key =", publicKey);
+    const answer = await terminal.question("Shared secret (press Enter if you only need the public key): ");
+    if (!answer.trim()) return;
+    const sharedSecret = parseSharedSecret(answer);
+    if (!sharedSecret) throw new Error("This is not a shared secret");
+    const stealthPrivateKey = getStealthPrivateKey(privateKey, sharedSecret);
+    console.log("Stealth Address =", computeAddress(stealthPrivateKey));
+    console.log("Stealth Private Key =", stealthPrivateKey);
+  } finally {
+    terminal.close();
+  }
+};
 
-if (SHARED_SECRET !== "0x...") {
-  const sharedSecret = parseSharedSecret(SHARED_SECRET);
-  if (!sharedSecret) throw new Error("SHARED_SECRET is not a shared secret");
-  const stealthPrivateKey = getStealthPrivateKey(privateKey, sharedSecret);
-  console.log("Stealth Address =", computeAddress(stealthPrivateKey));
-  console.log("Stealth Private Key =", stealthPrivateKey);
-}
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
