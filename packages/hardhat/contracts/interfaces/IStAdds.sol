@@ -80,8 +80,9 @@ interface IStAdds {
      * Removes Shared Secret
      * @notice The last shared secret takes the index of the removed one
      * @param index - index of the shared secret in the sharedSecrets mapping
+     * @param sharedSecretX - x coordinate of the shared secret at this index
      */
-    function removeSharedSecret(uint256 index) external;
+    function removeSharedSecret(uint256 index, bytes32 sharedSecretX) external;
     /**
      * Gets a stealth address from a public key stored in the contract
      * @param recipientAddress - the address of the recipient

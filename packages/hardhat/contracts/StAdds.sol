@@ -69,10 +69,11 @@ contract StAdds is IStAdds {
     /**
      * @inheritdoc IStAdds
      */
-    function removeSharedSecret(uint256 index) external {
+    function removeSharedSecret(uint256 index, bytes32 sharedSecretX) external {
         SharedSecret[] storage sharedSecretArray = sharedSecrets[msg.sender];
         uint256 len = sharedSecretArray.length;
-        if (index >= len) revert WrongIndex();
+        // indexes change after a removal, so an old index must not remove another shared secret
+        if (index >= len || sharedSecretArray[index].x != sharedSecretX) revert WrongIndex();
         // the last shared secret takes the place of the removed one
         if (index != len - 1) sharedSecretArray[index] = sharedSecretArray[len - 1];
         sharedSecretArray.pop();

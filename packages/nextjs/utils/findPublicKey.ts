@@ -1,34 +1,61 @@
-import { InfuraProvider, SigningKey, Transaction, TransactionResponse, keccak256 } from "ethers";
 import { publicKeyToAddress } from "./stealth";
+import { SigningKey, Transaction, keccak256 } from "ethers";
 
-// `name` is the network name in ethers
 export const LOOKUP_NETWORKS = [
-  { name: "mainnet", label: "Mainnet", chainId: 1 },
-  { name: "sepolia", label: "Sepolia", chainId: 11155111 },
-  { name: "matic", label: "Polygon", chainId: 137 },
-  { name: "optimism", label: "Optimism", chainId: 10 },
-  { name: "arbitrum", label: "Arbitrum", chainId: 42161 },
+  { infura: "mainnet", label: "Mainnet", chainId: 1 },
+  { infura: "sepolia", label: "Sepolia", chainId: 11155111 },
+  { infura: "polygon-mainnet", label: "Polygon", chainId: 137 },
+  { infura: "optimism-mainnet", label: "Optimism", chainId: 10 },
+  { infura: "arbitrum-mainnet", label: "Arbitrum", chainId: 42161 },
 ];
 
-export const recoverPublicKey = (tx: TransactionResponse) => {
-  const unsignedTx = Transaction.from({
-    type: tx.type,
-    chainId: tx.chainId,
-    nonce: tx.nonce,
+// A transaction as a node returns it, numbers are hex strings
+export type RpcTransaction = {
+  type?: string;
+  chainId?: string;
+  nonce: string;
+  to: string | null;
+  value: string;
+  input: string;
+  gas: string;
+  gasPrice?: string;
+  maxFeePerGas?: string;
+  maxPriorityFeePerGas?: string;
+  accessList?: { address: string; storageKeys: string[] }[];
+  r: string;
+  s: string;
+  v: string;
+};
+
+export const recoverPublicKey = (tx: RpcTransaction) => {
+  const type = Number(tx.type ?? 0);
+  const { unsignedSerialized } = Transaction.from({
+    type,
+    chainId: tx.chainId ?? 0,
+    nonce: Number(tx.nonce),
     to: tx.to,
     value: tx.value,
-    data: tx.data,
-    gasLimit: tx.gasLimit,
+    data: tx.input,
+    gasLimit: tx.gas,
     accessList: tx.accessList,
-    // for type 2 ethers fills gasPrice with the price paid, which is not signed
-    ...(tx.type === 2
+    // for type 2 nodes fill gasPrice with the price paid, which is not signed
+    ...(type === 2
       ? { maxFeePerGas: tx.maxFeePerGas, maxPriorityFeePerGas: tx.maxPriorityFeePerGas }
       : { gasPrice: tx.gasPrice }),
   });
-  return SigningKey.recoverPublicKey(keccak256(unsignedTx.unsignedSerialized), tx.signature);
+  return SigningKey.recoverPublicKey(keccak256(unsignedSerialized), { r: tx.r, s: tx.s, v: tx.v });
 };
 
-const findOnNetwork = async (address: string, { name, chainId }: (typeof LOOKUP_NETWORKS)[number]) => {
+// a slow or busy service must not block the search
+const fetchResult = async (url: string, init?: RequestInit) => {
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(5_000) });
+  if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`);
+  const { result, error } = await response.json();
+  if (error) throw new Error(error.message);
+  return result;
+};
+
+const findOnNetwork = async (address: string, { infura, chainId }: (typeof LOOKUP_NETWORKS)[number]) => {
   const query = new URLSearchParams({
     chainid: String(chainId),
     module: "account",
@@ -40,18 +67,25 @@ const findOnNetwork = async (address: string, { name, chainId }: (typeof LOOKUP_
     sort: "desc",
     apikey: process.env.NEXT_PUBLIC_ETHERSCAN_API_KEY ?? "",
   });
-  const { result } = await (await fetch(`https://api.etherscan.io/v2/api?${query}`)).json();
-  // on errors `result` is a text
-  if (!Array.isArray(result)) throw new Error(result);
+  const list = await fetchResult(`https://api.etherscan.io/v2/api?${query}`);
+  // on errors Etherscan returns a text
+  if (!Array.isArray(list)) throw new Error(list);
 
   // only transactions sent by the address are signed with its key
-  const sent = result.filter((tx: { from: string }) => tx.from.toLowerCase() === address.toLowerCase());
-  const provider = new InfuraProvider(name, process.env.NEXT_PUBLIC_INFURA_API_KEY);
+  const sent = list.filter((tx: { from: string }) => tx.from.toLowerCase() === address.toLowerCase());
   for (const { hash } of sent.slice(0, 5)) {
+    const tx: RpcTransaction | null = await fetchResult(
+      `https://${infura}.infura.io/v3/${process.env.NEXT_PUBLIC_INFURA_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionByHash", params: [hash] }),
+      },
+    );
+    if (!tx) continue;
     try {
-      const tx = await provider.getTransaction(hash);
-      const publicKey = tx && recoverPublicKey(tx);
-      if (publicKey && publicKeyToAddress(publicKey).toLowerCase() === address.toLowerCase()) return publicKey;
+      const publicKey = recoverPublicKey(tx);
+      if (publicKeyToAddress(publicKey).toLowerCase() === address.toLowerCase()) return publicKey;
     } catch (error) {
       // ethers may not know the type of this transaction, an older one can still work
       console.error(`Could not recover the public key from ${hash}:`, error);
@@ -59,15 +93,28 @@ const findOnNetwork = async (address: string, { name, chainId }: (typeof LOOKUP_
   }
 };
 
+export type LookupResult = {
+  address: string;
+  publicKey?: string;
+  network?: string;
+  // networks that did not answer, the public key can still be there
+  unchecked: string[];
+};
+
 /** Finds the public key of an address from a transaction it has sent */
-export const findPublicKey = async (address: string) => {
+export const findPublicKey = async (address: string): Promise<LookupResult> => {
+  const unchecked: string[] = [];
   for (const network of LOOKUP_NETWORKS) {
     try {
       const publicKey = await findOnNetwork(address, network);
-      if (publicKey) return { publicKey, network: network.label };
+      if (publicKey) return { address, publicKey, network: network.label, unchecked };
     } catch (error) {
-      // one broken network must not stop the search
       console.error(`Public key lookup failed on ${network.label}:`, error);
+      unchecked.push(network.label);
     }
   }
+  return { address, unchecked };
 };
+
+/** A result of the previous address must never be shown for the current one */
+export const resultFor = (address: string, result?: LookupResult) => (result?.address === address ? result : undefined);

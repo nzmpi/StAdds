@@ -68,18 +68,6 @@ type AbiStateMutability = "pure" | "view" | "nonpayable" | "payable";
 export type ReadAbiStateMutability = "view" | "pure";
 export type WriteAbiStateMutability = "nonpayable" | "payable";
 
-export type FunctionNamesWithoutInputs<
-  TContractName extends ContractName,
-  TAbiStateMutibility extends AbiStateMutability = AbiStateMutability,
-> = Extract<
-  ContractAbi<TContractName>[number],
-  {
-    type: "function";
-    stateMutability: TAbiStateMutibility;
-    inputs: readonly [];
-  }
->["name"];
-
 export type FunctionNamesWithInputs<
   TContractName extends ContractName,
   TAbiStateMutibility extends AbiStateMutability = AbiStateMutability,

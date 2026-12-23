@@ -19,4 +19,5 @@ jobs:
           cache: yarn
       - run: yarn install --immutable
       - run: yarn hardhat:test
+      - run: yarn next:test
       - run: yarn workspace @se-2/nextjs build

@@ -1,6 +1,5 @@
 import { expect } from "chai";
 import { ethers } from "hardhat";
-import { recoverPublicKey } from "../../nextjs/utils/findPublicKey";
 import {
   getStealthAddress,
   getStealthPrivateKey,
@@ -54,27 +53,6 @@ describe("Stealth keys", () => {
   });
 });
 
-describe("recoverPublicKey", () => {
-  const accessList = [{ address: wallet.address, storageKeys: [] }];
-  const cases = {
-    legacy: { type: 0, gasPrice: 5 },
-    "access list": { type: 1, gasPrice: 5, accessList },
-    "EIP-1559": { type: 2, maxFeePerGas: 5, maxPriorityFeePerGas: 1, accessList },
-  };
-  for (const [name, fields] of Object.entries(cases)) {
-    it(`works for ${name} transactions`, async () => {
-      const base = { to: wallet.address, value: 1, nonce: 1, gasLimit: 21000, chainId: 137, data: "0x" };
-      const { r, s, v, ...signed } = ethers.utils.parseTransaction(
-        await wallet.signTransaction({ ...base, ...fields }),
-      );
-      const signature = ethers.utils.joinSignature({ r: r as string, s, v });
-      // a node also returns gasPrice for EIP-1559 transactions
-      const tx = { ...signed, ...base, ...fields, gasPrice: 5, signature };
-      expect(recoverPublicKey(tx as any)).to.equal(wallet.publicKey);
-    });
-  }
-});
-
 describe("StAdds shared secrets", () => {
   it("removes without gaps and returns pages", async () => {
     const stAdds = await deploy();
@@ -89,11 +67,13 @@ describe("StAdds shared secrets", () => {
     expect(await xs(2, 2)).to.deep.equal([3]);
     expect(await xs(3, 2)).to.deep.equal([]);
 
-    await stAdds.removeSharedSecret(0);
+    await stAdds.removeSharedSecret(0, secret(1));
     expect(await xs(0, 10)).to.deep.equal([3, 2]);
-    await stAdds.removeSharedSecret(1);
+    // the last one has moved, its old index must not remove anything else
+    await expect(stAdds.removeSharedSecret(1, secret(3))).to.be.revertedWithCustomError(stAdds, "WrongIndex");
+    await stAdds.removeSharedSecret(1, secret(2));
     expect(await xs(0, 10)).to.deep.equal([3]);
     expect(await stAdds.getSharedSecrets(receiver.address)).to.have.length(1);
-    await expect(stAdds.removeSharedSecret(1)).to.be.revertedWithCustomError(stAdds, "WrongIndex");
+    await expect(stAdds.removeSharedSecret(1, secret(2))).to.be.revertedWithCustomError(stAdds, "WrongIndex");
   });
 });

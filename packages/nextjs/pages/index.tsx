@@ -8,7 +8,7 @@ import {
   useScaffoldContractWrite
 } from "~~/hooks/scaffold-eth";
 import { usePublicKey } from "~~/hooks/usePublicKey";
-import { LOOKUP_NETWORKS } from "~~/utils/findPublicKey";
+import { PublicKeyNotFound } from "~~/components/PublicKeyNotFound";
 import { getStealthAddress } from "~~/utils/stealth";
 import { 
   CheckCircleIcon, 
@@ -39,6 +39,8 @@ const Home: NextPage = () => {
     network: networkSource,
     isInContract,
     isLoading: gettingPublicKey,
+    unchecked,
+    retry,
   } = usePublicKey(addressTo);
 
   const { stealthAddress, sharedSecret } = useMemo(
@@ -270,16 +272,7 @@ const Home: NextPage = () => {
           (
           <div>
           <div className="form-control mb-3">
-          <label className="label">
-            <span className="label-text font-bold">
-              We don&apos;t have {addressTo === signer ? "your" : "their"} Public Key and could not find it in transactions on these chains:
-            </span>
-          </label>
-          {LOOKUP_NETWORKS.map(({ name, label }) => (
-            <div key={name} className="flex justify-center">
-              {label}
-            </div>
-          ))}
+          <PublicKeyNotFound owner={addressTo === signer ? "your" : "their"} unchecked={unchecked} retry={retry}/>
           </div>
           </div>
           )}
