@@ -52,6 +52,8 @@ yarn deploy polygon --account deployer
 
 `yarn deploy` also updates the contract address and ABI in the frontend. To verify the contract, put `ETHERSCAN_API_KEY` in the same file and run `yarn verify <address> StAdds --chain polygon`.
 
+To deploy the dApp to Vercel, set the project's Root Directory to `packages/nextjs` and its Node.js version to 22.x once. Then run `yarn vercel --prod` in the repo root, so that Vercel installs the versions from `yarn.lock`.
+
 ### Replacing the first contract
 
 The contract on Polygon is older than the code here. The first time you replace it:
