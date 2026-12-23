@@ -28,7 +28,7 @@ const Home: NextPage = () => {
   const [publicKeyCopied, setPublicKeyCopied] = useState(false);
   const [sharedSecretCopied, setSharedSecretCopied] = useState(false);
   const [secret, setSecret] = useState("");
-  const [sharedSecretExists, setSharedSecretExists] = useState(true);
+  const [sharedSecretExists, setSharedSecretExists] = useState(false);
   const [isOnCooldown, setIsOnCooldown] = useState(false);
   // avoiding Error: Hydration failed
   const [isConnected_, setIsConnected_] = useState(false);
@@ -50,7 +50,7 @@ const Home: NextPage = () => {
     [publicKeyLong, secret],
   );
 
-  const { data: SharedSecrets } = useScaffoldContractRead({
+  const { data: SharedSecrets, isError: isSharedSecretsError } = useScaffoldContractRead({
     contractName: "StAdds",
     functionName: "getSharedSecrets",
     args: [addressTo],
@@ -85,8 +85,7 @@ const Home: NextPage = () => {
   }
 
   const doesSharedSecretExist = () => {
-    if (!SharedSecrets) return true;
-    if (SharedSecrets.length === 0) return false;
+    if (!SharedSecrets) return false;
     
     const ShSX = sharedSecret.slice(2,66);
     const ShSY = sharedSecret.slice(66);
@@ -335,7 +334,7 @@ const Home: NextPage = () => {
           <div className="mt-3 flex flex-col items-center py-2">
             <button
               type="button"
-              disabled={sharedSecretExists}              
+              disabled={sharedSecretExists || (!SharedSecrets && !isSharedSecretsError)}
               onClick={async () => {await addSharedSecret();}}
               className={"btn btn-warning font-black w-1/3 flex items-center"}
             >              

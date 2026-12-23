@@ -40,7 +40,7 @@ export const NETWORKS: Network[] = [
   {
     chainId: 42161,
     label: "Arbitrum",
-    nodes: ["https://arb-one.api.pocket.network", "https://arbitrum.meowrpc.com"],
+    nodes: ["https://arb-one.api.pocket.network", "https://rpc.sentio.xyz/arbitrum-one"],
     alchemy: "arb-mainnet",
     // older blocks are from before the Nitro upgrade
     firstBlock: 22_207_818,

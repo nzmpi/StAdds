@@ -154,6 +154,15 @@ test("falls back to the free nodes if the keys of the visitor do not work", asyn
   assert.deepEqual(await findPublicKey(address), { address, publicKey, network: "Mainnet", unchecked: [] });
 });
 
+test("sends no more requests after it is cancelled", async () => {
+  setChain(polygon, [[await send(wallet, LEGACY)]]);
+  const controller = new AbortController();
+  const search = findPublicKey(address, controller.signal);
+  controller.abort();
+  assert.equal((await search).publicKey, undefined);
+  assert.equal(urls.length, 1);
+});
+
 test("never uses the result of another address", () => {
   const result = { address, publicKey, unchecked: [] };
   assert.equal(resultFor(address, result), result);

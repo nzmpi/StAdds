@@ -17,25 +17,30 @@ export const usePublicKey = (address: string) => {
     args: [isValid ? address : undefined],
   });
   const [lastResult, setLastResult] = useState<LookupResult>();
+  const [slowAddress, setSlowAddress] = useState<string>();
 
   const hasContractAnswered = data !== undefined || isError;
   const isInContract = isValid && data !== undefined && data.x !== ZeroHash;
   const result = resultFor(address, lastResult);
   const isLoading = isValid && !isInContract && !result;
 
+  // stays true when a slow contract answers later, so a running search does not start again
+  const canSearch = hasContractAnswered || slowAddress === address;
+
   useEffect(() => {
-    if (!isLoading) return;
-    let cancelled = false;
-    const search = async () => {
-      const newResult = await findPublicKey(address);
-      if (!cancelled) setLastResult(newResult);
-    };
-    const timer = setTimeout(search, hasContractAnswered ? 0 : CONTRACT_WAIT_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [address, isLoading, hasContractAnswered]);
+    if (!isLoading || canSearch) return;
+    const timer = setTimeout(() => setSlowAddress(address), CONTRACT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [address, isLoading, canSearch]);
+
+  useEffect(() => {
+    if (!isLoading || !canSearch) return;
+    const controller = new AbortController();
+    findPublicKey(address, controller.signal).then(newResult => {
+      if (!controller.signal.aborted) setLastResult(newResult);
+    });
+    return () => controller.abort();
+  }, [address, isLoading, canSearch]);
 
   return {
     publicKey: isInContract ? "0x04" + data.x.slice(2) + data.y.slice(2) : result?.publicKey ?? "",
