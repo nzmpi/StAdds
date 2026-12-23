@@ -43,6 +43,8 @@ const Home: NextPage = () => {
     retry,
   } = usePublicKey(addressTo);
 
+  const owner = addressTo === signer ? "your" : "their";
+
   const { stealthAddress, sharedSecret } = useMemo(
     () => publicKeyLong && secret ? getStealthAddress(publicKeyLong, secret) : { stealthAddress: "", sharedSecret: "" },
     [publicKeyLong, secret],
@@ -150,7 +152,8 @@ const Home: NextPage = () => {
         </span>
       </div>
       <div className="mx-auto mt-7">        
-        <form className="w-[400px] bg-base-100 rounded-3xl shadow-xl border-pink-700 border-2 p-2 px-7 py-5 flex justify-center">
+        {/* a submit reloads the page, and the random secret would be lost */}
+        <form onSubmit={e => e.preventDefault()} className="w-[400px] bg-base-100 rounded-3xl shadow-xl border-pink-700 border-2 p-2 px-7 py-5 flex justify-center">
         <div className="flex-column">
         <div className="flex flex-row">
           <span className="text-3xl">
@@ -189,53 +192,15 @@ const Home: NextPage = () => {
 
           {addressTo !== "" &&
            !gettingPublicKey &&
-           isInContract &&
-          (
-          <div>
-          <div className="form-control mb-3">
-          <label className="label">
-            <span className="label-text font-bold">
-              We have {addressTo === signer ? "your" : "their"} Public Key: 
-            </span>
-          </label>
-          <div className="flex flex-row mx-2">
-            {getShortPublicKey()}
-            
-            {publicKeyCopied ? (
-            <CheckCircleIcon
-              className="ml-1.5 text-xl font-normal text-orange-600 h-5 w-5 cursor-pointer"
-              aria-hidden="true"
-            />
-            ) : (
-            <CopyToClipboard
-              text={publicKeyLong}
-              onCopy={() => {
-                setPublicKeyCopied(true);
-              setTimeout(() => {
-                setPublicKeyCopied(false);
-              }, 800);
-              }}
-            >
-            <DocumentDuplicateIcon
-              className="text-xl font-normal text-orange-600 h-5 w-5 cursor-pointer mx-2"
-            />
-            </CopyToClipboard>
-            )}
-          </div>
-          </div>
-          </div>
-          )}
-
-          {addressTo !== "" &&
-           !gettingPublicKey &&
            publicKeyLong &&
-           !isInContract &&
           (
           <div>
           <div className="form-control mb-3">
           <label className="label">
             <span className="label-text font-bold">
-              We don&apos;t have {addressTo === signer ? "your" : "their"} Public Key, but we retrieved it from {networkSource}:
+              {isInContract
+                ? `We have ${owner} Public Key:`
+                : `We don't have ${owner} Public Key, but we retrieved it from ${networkSource}:`}
             </span>
           </label>
           <div className="flex flex-row mx-2">
@@ -272,7 +237,7 @@ const Home: NextPage = () => {
           (
           <div>
           <div className="form-control mb-3">
-          <PublicKeyNotFound owner={addressTo === signer ? "your" : "their"} unchecked={unchecked} retry={retry}/>
+          <PublicKeyNotFound owner={owner} unchecked={unchecked} retry={retry}/>
           </div>
           </div>
           )}

@@ -3,6 +3,7 @@ import type { NextPage } from "next";
 import React,{ useState, useEffect, useMemo } from "react";
 import { MetaHeader } from "~~/components/MetaHeader";
 import { 
+  useDeployedContractInfo,
   useScaffoldContractRead,
   useScaffoldContractWrite,
   saveBurnerSK,
@@ -17,8 +18,10 @@ import {
   parseSharedSecret,
   publicKeyToAddress
 } from "~~/utils/stealth";
+import { getTargetNetwork } from "~~/utils/scaffold-eth";
 import { ethers } from "ethers"; // v6
 import { useAccount } from 'wagmi';
+import { polygon } from "wagmi/chains";
 import { Address, InputBase } from "~~/components/scaffold-eth";
 import { 
   CheckCircleIcon, 
@@ -28,6 +31,9 @@ import {
 } from "@heroicons/react/24/outline";
 import { CopyToClipboard } from "react-copy-to-clipboard";
 import { Spinner } from "~~/components/Spinner";
+
+// Shared Secrets saved here stay here after a new deployment
+const FIRST_CONTRACT = "0x9F3A3E1db87524D75f2A4b6d26c42b39043d4aB5";
 
 const Your_StAdds: NextPage = () => {
   const [userAddress, setUserAddress] = useState("");
@@ -73,6 +79,10 @@ const Your_StAdds: NextPage = () => {
     return { stealthPrivateKey: key, stealthAddress: ethers.computeAddress(key) };
   }, [sharedSecret, userPrivateKey]);
 
+  const { data: contract } = useDeployedContractInfo("StAdds");
+  const isContractReplaced =
+    getTargetNetwork().id === polygon.id && contract !== undefined && contract.address.toLowerCase() !== FIRST_CONTRACT.toLowerCase();
+
   const { data: SharedSecrets } = useScaffoldContractRead({
     contractName: "StAdds",
     functionName: "getSharedSecrets",
@@ -113,6 +123,7 @@ const Your_StAdds: NextPage = () => {
   } = useScaffoldContractWrite({
     contractName: "StAdds",
     functionName: "removeSharedSecret",
+    // for the new contract: [undefined, undefined]
     args: [undefined],
   });
 
@@ -176,7 +187,7 @@ const Your_StAdds: NextPage = () => {
       (
       <div className="flex items-center flex-col flex-grow pt-8">
       <div className="mx-auto mt-7">
-        <form className="w-[400px] bg-base-100 rounded-3xl shadow-xl border-pink-700 border-2 p-2 px-7 py-5">
+        <form onSubmit={e => e.preventDefault()} className="w-[400px] bg-base-100 rounded-3xl shadow-xl border-pink-700 border-2 p-2 px-7 py-5">
         <div className="flex-column">
 
         {gettingPublicKey && (
@@ -415,7 +426,7 @@ const Your_StAdds: NextPage = () => {
 
       <div className="flex items-center flex-col flex-grow pt-8 lg:mr-40">
       <div className={"mx-auto mt-7"}>
-      <form className={"w-[400px] bg-base-100 rounded-3xl shadow-xl border-pink-700 border-2 p-2 px-7 py-5"}>
+      <form onSubmit={e => e.preventDefault()} className={"w-[400px] bg-base-100 rounded-3xl shadow-xl border-pink-700 border-2 p-2 px-7 py-5"}>
       <div className="flex-column">
        
       <div className="mt-2 px-4">
@@ -567,11 +578,26 @@ const Your_StAdds: NextPage = () => {
       </div>
       </form>
       
+      {isContractReplaced &&
+      (
+      <p className="w-[400px] text-center mt-5">
+        Shared Secrets saved before the contract was replaced are still in the{" "}
+        <a
+          href={`https://polygonscan.com/address/${FIRST_CONTRACT}#readContract`}
+          target="_blank"
+          rel="noreferrer"
+          className="link"
+        >
+          old contract
+        </a>. Use getSharedSecrets with your address there.
+      </p>
+      )}
+
       {SharedSecrets &&
        SharedSecrets.length > 0 &&
        !isSharedSecretEmpty() &&
       (        
-      <form className={"w-[450px] bg-base-100 rounded-3xl shadow-xl border-pink-700 border-2 p-2 px-7 py-5 mt-10"}>
+      <form onSubmit={e => e.preventDefault()} className={"w-[450px] bg-base-100 rounded-3xl shadow-xl border-pink-700 border-2 p-2 px-7 py-5 mt-10"}>
       <div className="flex-column">       
       <div className="mt-2 px-4">
         <span className="text-2xl">
@@ -595,7 +621,7 @@ const Your_StAdds: NextPage = () => {
           <button
             type="button"
             aria-label={`Remove Shared Secret ${SharedSecrets.length-index}`}
-            // after a new deployment the contract also needs arr.x here
+            // for the new contract: args: [index, arr.x]
             onClick={async () => {await removeSharedSecret({ args: [BigInt(SharedSecrets.length-index-1)] });}}
           >
             <TrashIcon className="h-4"/>

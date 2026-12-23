@@ -22,9 +22,8 @@ export const useDeployedContractInfo = <TContractName extends ContractName>(cont
         setStatus(ContractCodeStatus.NOT_FOUND);
         return;
       }
-      const code = await publicClient.getBytecode({
-        address: deployedContract.address,
-      });
+      // a failed check must not block the contract until the page is reloaded
+      const code = await publicClient.getBytecode({ address: deployedContract.address }).catch(() => undefined);
 
       if (!isMounted()) {
         return;

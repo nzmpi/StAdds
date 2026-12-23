@@ -1,11 +1,11 @@
 import { publicKeyToAddress } from "./stealth";
 import { SigningKey, Transaction, keccak256 } from "ethers";
 
+// only networks that the free plan of Etherscan supports
 export const LOOKUP_NETWORKS = [
   { infura: "mainnet", label: "Mainnet", chainId: 1 },
   { infura: "sepolia", label: "Sepolia", chainId: 11155111 },
   { infura: "polygon-mainnet", label: "Polygon", chainId: 137 },
-  { infura: "optimism-mainnet", label: "Optimism", chainId: 10 },
   { infura: "arbitrum-mainnet", label: "Arbitrum", chainId: 42161 },
 ];
 
