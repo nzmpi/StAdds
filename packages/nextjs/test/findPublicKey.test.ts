@@ -61,12 +61,13 @@ globalThis.fetch = (async (url: string, init: RequestInit) => {
   assert.ok(init.signal, "every request needs a time limit");
   const { host, searchParams } = new URL(url);
   if (host === "api.etherscan.io") {
-    return Response.json({ result: etherscan[searchParams.get("chainid")!] ?? [] });
+    return new Response(JSON.stringify({ result: etherscan[searchParams.get("chainid")!] ?? [] }));
   }
   ++infuraCalls;
   const [hash] = JSON.parse(init.body as string).params;
   const sent = Object.values(etherscan).flatMap(list => (typeof list === "string" ? [] : list));
-  return Response.json({ result: sent.find(tx => tx.hash === hash)?.rpc ?? null }, { status: infuraStatus });
+  const result = sent.find(tx => tx.hash === hash)?.rpc ?? null;
+  return new Response(JSON.stringify({ result }), { status: infuraStatus });
 }) as typeof fetch;
 
 beforeEach(() => {

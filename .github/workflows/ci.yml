@@ -21,3 +21,5 @@ jobs:
       - run: yarn hardhat:test
       - run: yarn next:test
       - run: yarn workspace @se-2/nextjs build
+      # the build skips type errors in tests
+      - run: yarn next:check-types
