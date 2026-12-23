@@ -1,4 +1,5 @@
-import { LOOKUP_NETWORKS, RpcTransaction, findPublicKey, recoverPublicKey, resultFor } from "../utils/findPublicKey";
+import { RpcTransaction, findPublicKey, recoverPublicKey, resultFor } from "../utils/findPublicKey";
+import { NETWORKS } from "../utils/networks";
 import { Transaction, TransactionRequest, Wallet, toQuantity } from "ethers";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
@@ -52,60 +53,105 @@ for (const [name, fields] of Object.entries(TRANSACTIONS)) {
 }
 
 type Sent = Awaited<ReturnType<typeof send>>;
-// chain id => transactions or an error text
-let etherscan: Record<string, Sent[] | string> = {};
-let refusals = 0;
-let infuraStatus = 200;
-let infuraCalls = 0;
+// host of a node => its blocks with transactions
+let chains: Record<string, Sent[][]> = {};
+let down: string[] = [];
+let etherscanAnswers: unknown[] = [];
+let apiKeys = {};
+let urls: string[] = [];
+
+globalThis.localStorage = { getItem: () => JSON.stringify(apiKeys) } as unknown as Storage;
 
 globalThis.fetch = (async (url: string, init: RequestInit) => {
   assert.ok(init.signal, "every request needs a time limit");
-  const { host, searchParams } = new URL(url);
-  if (host === "api.etherscan.io") {
-    if (refusals-- > 0) return new Response(JSON.stringify({ result: "Max calls per sec rate limit reached (3/sec)" }));
-    return new Response(JSON.stringify({ result: etherscan[searchParams.get("chainid")!] ?? [] }));
+  urls.push(url);
+  const { host } = new URL(url);
+  const answer = (result: unknown) => new Response(JSON.stringify({ result }));
+  if (down.includes(host)) return new Response("{}", { status: 429 });
+  if (host === "api.etherscan.io") return answer(etherscanAnswers.shift());
+
+  const { method, params } = JSON.parse(init.body as string);
+  // block 100 is the first one with transactions
+  const blocks = [...Array(100).fill([]), ...(chains[host] ?? [])] as Sent[][];
+  const [first, second] = params;
+  if (method === "eth_blockNumber") return answer(toQuantity(blocks.length + 49));
+  if (method === "eth_getTransactionCount") {
+    const known = second === "latest" ? blocks : blocks.slice(0, Number(second) + 1);
+    return answer(toQuantity(known.flat().filter(({ from }) => from === first.toLowerCase()).length));
   }
-  ++infuraCalls;
-  const [hash] = JSON.parse(init.body as string).params;
-  const sent = Object.values(etherscan).flatMap(list => (typeof list === "string" ? [] : list));
-  const result = sent.find(tx => tx.hash === hash)?.rpc ?? null;
-  return new Response(JSON.stringify({ result }), { status: infuraStatus });
+  if (method === "eth_getBlockByNumber") {
+    return answer({ transactions: blocks[Number(first)].map(({ from, rpc }) => ({ ...rpc, from })) });
+  }
+  return answer(blocks.flat().find(({ hash }) => hash === first)?.rpc ?? null);
 }) as typeof fetch;
 
+const [mainnet, , polygon] = NETWORKS;
+const hostsOf = ({ nodes }: (typeof NETWORKS)[number]) => nodes.map(url => new URL(url).host);
+const setChain = (network: (typeof NETWORKS)[number], blocks: Sent[][]) => {
+  for (const host of hostsOf(network)) chains[host] = blocks;
+};
+
 beforeEach(() => {
-  etherscan = {};
-  refusals = 0;
-  infuraStatus = 200;
-  infuraCalls = 0;
+  chains = {};
+  down = [];
+  etherscanAnswers = [];
+  apiKeys = {};
+  urls = [];
 });
 
-test("skips incoming transactions and networks that fail", async () => {
-  etherscan = {
-    1: "Invalid API Key",
-    137: [await send(other, LEGACY), await send(wallet, LEGACY)],
-  };
+test("finds the last sent transaction and skips incoming ones and networks that fail", async () => {
+  down = hostsOf(mainnet);
+  setChain(polygon, [
+    [await send(other, LEGACY)],
+    [await send(wallet, LEGACY), await send(other, LEGACY)],
+    [await send(other, LEGACY)],
+  ]);
   assert.deepEqual(await findPublicKey(address), { address, publicKey, network: "Polygon", unchecked: ["Mainnet"] });
-  assert.equal(infuraCalls, 1);
+});
+
+test("uses an older transaction if ethers does not know the type of the last one", async () => {
+  const unknown = await send(wallet, LEGACY);
+  unknown.rpc = { ...unknown.rpc, type: "0x7f" };
+  setChain(mainnet, [[await send(wallet, LEGACY)], [], [unknown]]);
+  assert.equal((await findPublicKey(address)).publicKey, publicKey);
 });
 
 test("tells apart not found and not checked", async () => {
   assert.deepEqual(await findPublicKey(address), { address, unchecked: [] });
 
-  for (const { chainId } of LOOKUP_NETWORKS) etherscan[chainId] = "Invalid API Key";
-  assert.deepEqual(await findPublicKey(address), { address, unchecked: LOOKUP_NETWORKS.map(({ label }) => label) });
+  down = NETWORKS.flatMap(hostsOf);
+  assert.deepEqual(await findPublicKey(address), { address, unchecked: NETWORKS.map(({ label }) => label) });
 });
 
-test("asks Etherscan again after its rate limit", async () => {
-  etherscan = { 1: [await send(wallet, LEGACY)] };
-  refusals = 1;
+test("uses the second node if the first one is busy, and stays on it", async () => {
+  setChain(mainnet, [[await send(wallet, LEGACY)]]);
+  down = [hostsOf(mainnet)[0]];
   assert.deepEqual(await findPublicKey(address), { address, publicKey, network: "Mainnet", unchecked: [] });
+  assert.equal(urls.filter(url => url === mainnet.nodes[0]).length, 1);
 });
 
-test("does not retry a busy node", async () => {
-  etherscan = { 137: [await send(wallet, LEGACY)] };
-  infuraStatus = 429;
-  assert.deepEqual(await findPublicKey(address), { address, unchecked: ["Polygon"] });
-  assert.equal(infuraCalls, 1);
+test("uses the keys of the visitor and sends them only to their service", async () => {
+  apiKeys = { alchemy: "alchemy-key", etherscan: "etherscan-key" };
+  const sent = await send(wallet, LEGACY);
+  chains["eth-mainnet.g.alchemy.com"] = [[sent]];
+  etherscanAnswers = ["Max calls per sec rate limit reached (3/sec)", [sent]];
+  assert.equal((await findPublicKey(address)).publicKey, publicKey);
+  assert.deepEqual(
+    urls.map(url => new URL(url).host),
+    ["api.etherscan.io", "api.etherscan.io", "eth-mainnet.g.alchemy.com"],
+  );
+  for (const url of urls) {
+    assert.equal(url.includes("alchemy-key"), url.includes("alchemy.com"));
+    assert.equal(url.includes("etherscan-key"), url.includes("etherscan.io"));
+  }
+});
+
+test("falls back to the free nodes if the keys of the visitor do not work", async () => {
+  apiKeys = { alchemy: "wrong", etherscan: "wrong" };
+  down = ["eth-mainnet.g.alchemy.com"];
+  etherscanAnswers = ["Invalid API Key"];
+  setChain(mainnet, [[await send(wallet, LEGACY)]]);
+  assert.deepEqual(await findPublicKey(address), { address, publicKey, network: "Mainnet", unchecked: [] });
 });
 
 test("never uses the result of another address", () => {

@@ -1,13 +1,7 @@
+import { loadApiKeys } from "./apiKeys";
+import { NETWORKS, getNodeUrls } from "./networks";
 import { publicKeyToAddress } from "./stealth";
-import { SigningKey, Transaction, keccak256 } from "ethers";
-
-// only networks that the free plan of Etherscan supports
-export const LOOKUP_NETWORKS = [
-  { infura: "mainnet", label: "Mainnet", chainId: 1 },
-  { infura: "sepolia", label: "Sepolia", chainId: 11155111 },
-  { infura: "polygon-mainnet", label: "Polygon", chainId: 137 },
-  { infura: "arbitrum-mainnet", label: "Arbitrum", chainId: 42161 },
-];
+import { SigningKey, Transaction, keccak256, toQuantity } from "ethers";
 
 // A transaction as a node returns it, numbers are hex strings
 export type RpcTransaction = {
@@ -46,60 +40,128 @@ export const recoverPublicKey = (tx: RpcTransaction) => {
   return SigningKey.recoverPublicKey(keccak256(unsignedSerialized), { r: tx.r, s: tx.s, v: tx.v });
 };
 
-// a slow or busy service must not block the search
+const REQUEST_TIMEOUT_MS = 5_000;
+const NETWORK_TIMEOUT_MS = 20_000;
+// the last transaction can be of a type that ethers doesn't know, an older one can still work
+const MAX_TRANSACTIONS = 3;
+
 const fetchResult = async (url: string, init?: RequestInit) => {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(5_000) });
+  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`);
   const { result, error } = await response.json();
   if (error) throw new Error(error.message);
   return result;
 };
 
-const fetchEtherscan = async (query: URLSearchParams) => {
-  const url = `https://api.etherscan.io/v2/api?${query}`;
-  const result = await fetchResult(url);
-  if (typeof result !== "string" || !/rate limit/i.test(result)) return result;
-  // the free plan allows 3 calls per second, and one search can make more
-  await new Promise(resolve => setTimeout(resolve, 1_100));
-  return fetchResult(url);
+type Network = (typeof NETWORKS)[number];
+
+const createNode = (network: Network) => {
+  const deadline = Date.now() + NETWORK_TIMEOUT_MS;
+  const urls = getNodeUrls(network);
+  let current = 0;
+  return async (method: string, ...params: unknown[]) => {
+    if (Date.now() > deadline) throw new Error(`${network.label} is too slow`);
+    let lastError;
+    for (let attempt = 0; attempt < urls.length; ++attempt) {
+      try {
+        return await fetchResult(urls[current], {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        });
+      } catch (error) {
+        lastError = error;
+        // stay on the next node, this one is probably busy for longer
+        current = (current + 1) % urls.length;
+      }
+    }
+    throw lastError;
+  };
 };
 
-const findOnNetwork = async (address: string, { infura, chainId }: (typeof LOOKUP_NETWORKS)[number]) => {
+type Node = ReturnType<typeof createNode>;
+
+/** Returns the public key only if it belongs to the address */
+const checkedPublicKey = (address: string, tx: RpcTransaction) => {
+  try {
+    const publicKey = recoverPublicKey(tx);
+    if (publicKeyToAddress(publicKey).toLowerCase() === address.toLowerCase()) return publicKey;
+  } catch (error) {
+    console.error("Could not recover the public key from a transaction:", error);
+  }
+};
+
+/**
+ * Finds sent transactions with a node only. A node knows how many transactions an address had sent
+ * at any block, so a binary search finds the block of the last one.
+ */
+const searchBlocks = async (address: string, node: Node, firstBlock = 0) => {
+  const countAt = async (block: number | "latest") =>
+    Number(await node("eth_getTransactionCount", address, block === "latest" ? block : toQuantity(block)));
+
+  const total = await countAt("latest");
+  if (total === 0) return;
+  let last = Number(await node("eth_blockNumber"));
+
+  for (let count = total; count > Math.max(0, total - MAX_TRANSACTIONS); --count) {
+    // the first block where the address had sent `count` transactions
+    let first = firstBlock;
+    while (first < last) {
+      const middle = Math.floor((first + last) / 2);
+      if ((await countAt(middle)) >= count) last = middle;
+      else first = middle + 1;
+    }
+    const block = await node("eth_getBlockByNumber", toQuantity(last), true);
+    const sent = block.transactions.filter((tx: { from: string }) => tx.from.toLowerCase() === address.toLowerCase());
+    for (const tx of sent) {
+      const publicKey = checkedPublicKey(address, tx);
+      if (publicKey) return publicKey;
+    }
+  }
+};
+
+/** The same with Etherscan, it needs fewer requests */
+const searchEtherscan = async (address: string, node: Node, chainId: number, apikey: string) => {
   const query = new URLSearchParams({
     chainid: String(chainId),
     module: "account",
     action: "txlist",
     address,
     page: "1",
-    // shortcut: only the last 100 transactions are searched, raise it if active receivers are not found
     offset: "100",
     sort: "desc",
-    apikey: process.env.NEXT_PUBLIC_ETHERSCAN_API_KEY ?? "",
+    apikey,
   });
-  const list = await fetchEtherscan(query);
+  const url = `https://api.etherscan.io/v2/api?${query}`;
+  let list = await fetchResult(url);
+  if (typeof list === "string" && /rate limit/i.test(list)) {
+    // the free plan allows 3 calls per second, and one search can make more
+    await new Promise(resolve => setTimeout(resolve, 1_100));
+    list = await fetchResult(url);
+  }
   // on errors Etherscan returns a text
   if (!Array.isArray(list)) throw new Error(list);
 
-  // only transactions sent by the address are signed with its key
   const sent = list.filter((tx: { from: string }) => tx.from.toLowerCase() === address.toLowerCase());
-  for (const { hash } of sent.slice(0, 5)) {
-    const tx: RpcTransaction | null = await fetchResult(
-      `https://${infura}.infura.io/v3/${process.env.NEXT_PUBLIC_INFURA_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionByHash", params: [hash] }),
-      },
-    );
-    if (!tx) continue;
+  for (const { hash } of sent.slice(0, MAX_TRANSACTIONS)) {
+    const tx = await node("eth_getTransactionByHash", hash);
+    const publicKey = tx && checkedPublicKey(address, tx);
+    if (publicKey) return publicKey;
+  }
+};
+
+const findOnNetwork = async (address: string, network: Network) => {
+  const { etherscan } = loadApiKeys();
+  if (etherscan) {
     try {
-      const publicKey = recoverPublicKey(tx);
-      if (publicKeyToAddress(publicKey).toLowerCase() === address.toLowerCase()) return publicKey;
+      const publicKey = await searchEtherscan(address, createNode(network), network.chainId, etherscan);
+      if (publicKey) return publicKey;
     } catch (error) {
-      // ethers may not know the type of this transaction, an older one can still work
-      console.error(`Could not recover the public key from ${hash}:`, error);
+      // for example, some networks need a paid plan
+      console.error(`Etherscan failed on ${network.label}:`, error);
     }
   }
+  return searchBlocks(address, createNode(network), network.firstBlock);
 };
 
 export type LookupResult = {
@@ -113,7 +175,7 @@ export type LookupResult = {
 /** Finds the public key of an address from a transaction it has sent */
 export const findPublicKey = async (address: string): Promise<LookupResult> => {
   const unchecked: string[] = [];
-  for (const network of LOOKUP_NETWORKS) {
+  for (const network of NETWORKS) {
     try {
       const publicKey = await findOnNetwork(address, network);
       if (publicKey) return { address, publicKey, network: network.label, unchecked };
