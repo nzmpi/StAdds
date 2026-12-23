@@ -12,7 +12,7 @@ In the `Home` tab:
 
  - Enter the receiver's address.
  - The dApp checks the contract for the public key, if no public key is provided, it checks various chains for a transaction to get their public key.
- - Write a secret, which acts as a salt (more complex is better against bruteforce attacks).
+ - The dApp makes a random secret, which acts as a salt. You can write your own, but a simple one can be guessed with a bruteforce attack.
  - Send the shared secret to the receiver, so they can obtain the stealth private key for the stealth address.
  - You can save the shared secret to the contract, but it will create a "link" between the creator and the receiver (the stealth address remains unknown to everyone except the creator and the receiver).
 

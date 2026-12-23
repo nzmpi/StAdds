@@ -22,7 +22,6 @@ contract StAdds is IStAdds {
 
     mapping(address => Point) publicKeys;
     mapping(address => SharedSecret[]) sharedSecrets;
-    mapping(bytes => bool) isSharedSecretProvided;
     mapping(address => uint256) timeStamps;
 
     modifier OnlyOwner() {
@@ -60,7 +59,6 @@ contract StAdds is IStAdds {
      * @inheritdoc IStAdds
      */
     function addSharedSecret(address receiver, bytes32 sharedSecretX, bytes32 sharedSecretY) external {
-        if (_doesSharedSecretExist(sharedSecretX, sharedSecretY)) revert SharedSecretExists();
         uint256 allowedTime = timeStamps[msg.sender];
         if (allowedTime > block.timestamp) revert SharedSecretCooldown();
         sharedSecrets[receiver].push(SharedSecret(sharedSecretX, sharedSecretY, msg.sender));
@@ -71,16 +69,14 @@ contract StAdds is IStAdds {
     /**
      * @inheritdoc IStAdds
      */
-    function removeSharedSecret(uint256 index) external {
+    function removeSharedSecret(uint256 index, bytes32 sharedSecretX) external {
         SharedSecret[] storage sharedSecretArray = sharedSecrets[msg.sender];
         uint256 len = sharedSecretArray.length;
-        if (len == 0 || index >= len) revert WrongIndex();
-        bytes32 sharedSecretX = sharedSecretArray[index].x;
-        bytes32 sharedSecretY = sharedSecretArray[index].y;
-        if (sharedSecretX == 0 && sharedSecretY == 0) revert WrongIndex();
-        delete sharedSecretArray[index];
-        bytes memory sharedSecretLong = bytes.concat(sharedSecretX, sharedSecretY);
-        delete isSharedSecretProvided[sharedSecretLong];
+        // indexes change after a removal, so an old index must not remove another shared secret
+        if (index >= len || sharedSecretArray[index].x != sharedSecretX) revert WrongIndex();
+        // the last shared secret takes the place of the removed one
+        if (index != len - 1) sharedSecretArray[index] = sharedSecretArray[len - 1];
+        sharedSecretArray.pop();
         emit SharedSecretRemoved(msg.sender, index);
     }
 
@@ -175,6 +171,24 @@ contract StAdds is IStAdds {
     /**
      * @inheritdoc IStAdds
      */
+    function getSharedSecretsPage(address _addr, uint256 offset, uint256 limit)
+        external
+        view
+        returns (SharedSecret[] memory page)
+    {
+        SharedSecret[] storage sharedSecretArray = sharedSecrets[_addr];
+        uint256 len = sharedSecretArray.length;
+        if (offset >= len) return page;
+        if (limit > len - offset) limit = len - offset;
+        page = new SharedSecret[](limit);
+        for (uint256 i; i < limit; ++i) {
+            page[i] = sharedSecretArray[offset + i];
+        }
+    }
+
+    /**
+     * @inheritdoc IStAdds
+     */
     function getTimestamp(address _addr) external view returns (uint256) {
         return timeStamps[_addr];
     }
@@ -221,17 +235,6 @@ contract StAdds is IStAdds {
     function _isPublicKeyProvided(address _addr) internal view returns (bool) {
         Point storage publicKey = publicKeys[_addr];
         return (publicKey.x != 0 && publicKey.y != 0);
-    }
-
-    /**
-     * Checks if _addr has shared secret stored in the contract
-     * @param sharedSecretX - x coordinate of shared secret
-     * @param sharedSecretY - y coordinate of shared secret
-     * @return bool - true if _addr has shared secret
-     */
-    function _doesSharedSecretExist(bytes32 sharedSecretX, bytes32 sharedSecretY) internal view returns (bool) {
-        bytes memory sharedSecretLong = bytes.concat(sharedSecretX, sharedSecretY);
-        return isSharedSecretProvided[sharedSecretLong];
     }
 
     receive() external payable {}
