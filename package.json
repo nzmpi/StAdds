@@ -4,26 +4,24 @@
   "private": true,
   "workspaces": {
     "packages": [
-      "packages/hardhat",
+      "packages/foundry",
       "packages/nextjs"
     ]
   },
   "scripts": {
-    "account": "yarn workspace @se-2/hardhat account",
-    "chain": "yarn workspace @se-2/hardhat chain",
-    "fork": "yarn workspace @se-2/hardhat fork",
-    "deploy": "yarn workspace @se-2/hardhat deploy",
-    "verify": "yarn workspace @se-2/hardhat verify",
-    "compile": "yarn workspace @se-2/hardhat compile",
-    "generate": "yarn workspace @se-2/hardhat generate",
-    "hardhat:lint": "yarn workspace @se-2/hardhat lint",
-    "hardhat:lint-staged": "yarn workspace @se-2/hardhat lint-staged",
-    "hardhat:test": "yarn workspace @se-2/hardhat test",
+    "chain": "yarn workspace @se-2/foundry chain",
+    "compile": "yarn workspace @se-2/foundry compile",
+    "deploy": "yarn workspace @se-2/foundry deploy",
+    "generate": "yarn workspace @se-2/foundry generate",
+    "verify": "yarn workspace @se-2/foundry verify",
+    "foundry:lint": "yarn workspace @se-2/foundry lint",
+    "foundry:test": "yarn workspace @se-2/foundry test",
+    "keys": "yarn workspace @se-2/nextjs keys",
+    "next:test": "yarn workspace @se-2/nextjs test",
     "start": "yarn workspace @se-2/nextjs dev",
     "next:lint": "yarn workspace @se-2/nextjs lint",
     "next:format": "yarn workspace @se-2/nextjs format",
     "next:check-types": "yarn workspace @se-2/nextjs check-types",
-    "next:test": "yarn workspace @se-2/nextjs test",
     "vercel": "yarn workspace @se-2/nextjs vercel",
     "vercel:yolo": "yarn workspace @se-2/nextjs vercel:yolo"
   },

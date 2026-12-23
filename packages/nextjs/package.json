@@ -12,6 +12,7 @@
     "check-types": "tsc --noEmit --incremental",
     "vercel": "vercel",
     "vercel:yolo": "vercel --build-env NEXT_PUBLIC_IGNORE_BUILD_ERROR=true",
+    "keys": "tsx scripts/keys.ts",
     "test": "tsx --test --test-force-exit test/*.test.ts"
   },
   "dependencies": {

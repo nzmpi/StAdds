@@ -13,12 +13,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: yarn
       - run: yarn install --immutable
-      - run: yarn hardhat:test
+      - run: yarn foundry:lint
+      - run: yarn foundry:test
       - run: yarn next:test
       - run: yarn workspace @se-2/nextjs build
       # the build skips type errors in tests
