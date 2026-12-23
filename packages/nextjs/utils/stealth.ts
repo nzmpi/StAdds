@@ -44,13 +44,18 @@ export const parsePublicKey = (value: string) => {
 };
 
 export const parseSharedSecret = (value: string) => {
-  const hex = withPrefix(value);
-  if (!isHexString(hex, 64)) return "";
-  try {
-    // throws if the point is not on the curve
-    SigningKey.computePublicKey("0x04" + hex.slice(2));
-    return hex;
-  } catch {
-    return "";
+  const hex = withPrefix(value).slice(2);
+  const missing = 128 - hex.length;
+  if (![0, 2, 4].includes(missing) || !isHexString("0x" + hex)) return "";
+  // an older version of the site dropped the zero bytes at the start of x and y, only the right place is on the curve
+  for (let zeros = 0; zeros <= missing; zeros += 2) {
+    const x = hex.slice(0, 64 - zeros).padStart(64, "0");
+    const y = hex.slice(64 - zeros).padStart(64, "0");
+    try {
+      // throws if the point is not on the curve
+      SigningKey.computePublicKey("0x04" + x + y);
+      return "0x" + x + y;
+    } catch {}
   }
+  return "";
 };

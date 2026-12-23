@@ -40,6 +40,19 @@ test("keeps the leading zeros of a stealth private key", () => {
   }
 });
 
+test("reads shared secrets that the old site cut short", () => {
+  // it dropped the zero bytes at the start of each coordinate
+  const cut = (coordinate: string) => coordinate.replace(/^(00)+/, "");
+  const wasCut = { x: false, y: false };
+  for (let i = 0; !wasCut.x || !wasCut.y; ++i) {
+    const { sharedSecret } = getStealthAddress(publicKey, `cut${i}`);
+    const [x, y] = [sharedSecret.slice(2, 66), sharedSecret.slice(66)];
+    if (x.startsWith("00")) wasCut.x = true;
+    if (y.startsWith("00")) wasCut.y = true;
+    assert.equal(parseSharedSecret("0x" + cut(x) + cut(y)), sharedSecret);
+  }
+});
+
 test("rejects wrong input instead of throwing", () => {
   assert.equal(parsePrivateKey("g".repeat(64)), "");
   assert.equal(parsePrivateKey("0".repeat(64)), "");
@@ -47,5 +60,7 @@ test("rejects wrong input instead of throwing", () => {
   assert.equal(parsePublicKey("0x04" + "z".repeat(128)), "");
   assert.equal(parsePublicKey(publicKey.slice(4)), publicKey);
   assert.equal(parseSharedSecret("11".repeat(64)), ""); // not on the curve
+  assert.equal(parseSharedSecret("11".repeat(63)), "");
+  assert.equal(parseSharedSecret("z".repeat(126)), "");
   assert.equal(parseSharedSecret("0x" + publicKey.slice(4)), "0x" + publicKey.slice(4));
 });
