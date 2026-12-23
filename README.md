@@ -42,6 +42,8 @@ yarn deploy localhost
 yarn start
 ```
 
+Removing shared secrets on a local chain also needs step 1 of [Replacing the first contract](#replacing-the-first-contract).
+
 To deploy to a live network, put `ALCHEMY_API_KEY` in `packages/foundry/.env` and save your deployer wallet in an encrypted keystore. Use `yarn generate` for a new wallet or `cast wallet import deployer --interactive` for an existing one. Then run:
 
 ```bash
