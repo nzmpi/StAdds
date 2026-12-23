@@ -37,7 +37,6 @@ interface IStAdds {
     error PublicKeyNotProvided();
     error NotEnoughMATIC();
     error WrongIndex();
-    error SharedSecretExists();
     error SharedSecretCooldown();
 
     // METHODS
@@ -79,6 +78,7 @@ interface IStAdds {
     function addSharedSecret(address receiver, bytes32 sharedSecretX, bytes32 sharedSecretY) external;
     /**
      * Removes Shared Secret
+     * @notice The last shared secret takes the index of the removed one
      * @param index - index of the shared secret in the sharedSecrets mapping
      */
     function removeSharedSecret(uint256 index) external;
@@ -144,10 +144,22 @@ interface IStAdds {
     function getPublicKey(address _addr) external view returns (Point memory);
     /**
      * Returns all shared secrets of _addr
+     * @notice Can run out of gas on very long arrays, use getSharedSecretsPage for them
      * @param _addr - address, which shared secrets should be returned
      * @return SharedSecret[] - An array of all shared secrets
      */
     function getSharedSecrets(address _addr) external view returns (SharedSecret[] memory);
+    /**
+     * Returns up to limit shared secrets of _addr, starting from offset
+     * @param _addr - address, which shared secrets should be returned
+     * @param offset - index of the first shared secret
+     * @param limit - maximum number of shared secrets
+     * @return page - An array of shared secrets, shorter than limit at the end
+     */
+    function getSharedSecretsPage(address _addr, uint256 offset, uint256 limit)
+        external
+        view
+        returns (SharedSecret[] memory page);
     /**
      * Returns the timestamp of _addr
      * @param _addr - address, which timestamp should be returned

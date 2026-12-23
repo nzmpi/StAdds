@@ -53,7 +53,7 @@ async function getStealthPrivateKey() {
   const sharedSecretBigInt = BigNumber.from(sharedSecretPointToNumber);
   const privateKeyBigInt = BigNumber.from(privateKey);
   const stealthPrivateKey = (privateKeyBigInt.add(sharedSecretBigInt)).mod(modulo); // can overflow uint256
-  const stealthPrivateKeyHex = stealthPrivateKey.toHexString();
+  const stealthPrivateKeyHex = ethers.utils.hexZeroPad(stealthPrivateKey.toHexString(), 32);
   const wallet = new ethers.Wallet(stealthPrivateKeyHex);
   console.log("\nStealth Address Info:");
   console.log("Stealth Address = ", wallet.address);
