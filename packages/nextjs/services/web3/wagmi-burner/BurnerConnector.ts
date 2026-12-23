@@ -1,5 +1,5 @@
 import { StaticJsonRpcProvider } from "@ethersproject/providers";
-import { HttpTransport, PrivateKeyAccount, WalletClient, createWalletClient, http } from "viem";
+import { createWalletClient, fallback, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { Chain, Connector } from "wagmi";
 import { loadBurnerSK } from "~~/hooks/scaffold-eth";
@@ -10,6 +10,14 @@ import { getTargetNetwork } from "~~/utils/scaffold-eth";
 export const burnerWalletId = "burner-wallet";
 export const burnerWalletName = "Burner Wallet";
 export const defaultBurnerChainId = getTargetNetwork().id;
+
+// uses the next node if one fails
+const createBurnerClient = (chain: Chain) =>
+  createWalletClient({
+    chain,
+    account: privateKeyToAccount(loadBurnerSK()),
+    transport: fallback(chain.rpcUrls.default.http.map(url => http(url))),
+  });
 
 /**
  * This class is a wagmi connector for BurnerWallet.  Its used by {@link burnerWalletConfig}
@@ -23,7 +31,7 @@ export class BurnerConnector extends Connector<StaticJsonRpcProvider, BurnerConn
   /**
    * this is the store for getWallet()
    */
-  private burnerWallet: WalletClient<HttpTransport, Chain, PrivateKeyAccount> | undefined;
+  private burnerWallet: ReturnType<typeof createBurnerClient> | undefined;
 
   constructor(config: { chains?: Chain[]; options: BurnerConnectorOptions }) {
     super(config);
@@ -41,14 +49,7 @@ export class BurnerConnector extends Connector<StaticJsonRpcProvider, BurnerConn
   async getWalletClient(config?: { chainId?: number | undefined } | undefined) {
     const chain = this.getChainFromId(config?.chainId);
     if (!this.burnerWallet) {
-      const bunerAccount = privateKeyToAccount(loadBurnerSK());
-
-      const client = createWalletClient({
-        chain: chain,
-        account: bunerAccount,
-        transport: http(),
-      });
-      this.burnerWallet = client;
+      this.burnerWallet = createBurnerClient(chain);
     }
     return Promise.resolve(this.burnerWallet);
   }
@@ -119,26 +120,12 @@ export class BurnerConnector extends Connector<StaticJsonRpcProvider, BurnerConn
   protected async onAccountsChanged() {
     const chainId = await this.getChainId();
     const chain = this.getChainFromId(chainId);
-    const bunerAccount = privateKeyToAccount(loadBurnerSK());
-
-    const client = createWalletClient({
-      chain: chain,
-      account: bunerAccount,
-      transport: http(),
-    });
-    this.burnerWallet = client;
+    this.burnerWallet = createBurnerClient(chain);
   }
   protected async onChainChanged() {
     const chainId = await this.getChainId();
     const chain = this.getChainFromId(chainId);
-    const bunerAccount = privateKeyToAccount(loadBurnerSK());
-
-    const client = createWalletClient({
-      chain: chain,
-      account: bunerAccount,
-      transport: http(),
-    });
-    this.burnerWallet = client;
+    this.burnerWallet = createBurnerClient(chain);
   }
   protected onDisconnect(error: Error): void {
     if (error) console.warn(error);
